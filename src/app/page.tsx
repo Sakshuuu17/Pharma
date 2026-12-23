@@ -132,7 +132,7 @@ export default function HomePage() {
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
-                  href="/arogya-medical-lucknow"
+                  href="/sample-pharmacy"
                   className={buttonStyles({ variant: "primary", size: "lg" })}
                 >
                   <span>Inspect Public Storefront</span>
