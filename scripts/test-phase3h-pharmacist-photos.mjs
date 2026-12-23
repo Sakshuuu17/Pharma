@@ -322,6 +322,33 @@ try {
     assert.equal(isValidUpload("photo.png", "image/jpeg", jpeg), false);
     assert.equal(isValidUpload("photo.png", "image/png", jpeg), false);
   });
+
+  await test("Staff and cross-tenant users cannot remove pharmacist photo", async () => {
+    const { data: staffDel } = await staffA.storage.from(BUCKET).remove([photoPathA]);
+    assert.equal(staffDel?.length ?? 0, 0, "Staff must not delete photo object");
+
+    const { data: crossDel } = await ownerA.storage.from(BUCKET).remove([photoPathB]);
+    assert.equal(crossDel?.length ?? 0, 0, "Owner A must not delete Pharmacy B photo object");
+
+    // Verify Pharmacy A photo is still intact and accessible publicly
+    const checkRes = await fetch(`${APP_URL}/api/pharmacist-photos/${phA.id}`);
+    assert.equal(checkRes.status, 200);
+  });
+
+  await test("Owner photo removal clears DB ref, deletes object, and returns 404 publicly", async () => {
+    const { error: dbErr } = await ownerA
+      .from("pharmacists")
+      .update({ photo_storage_path: null })
+      .eq("id", phA.id)
+      .eq("pharmacy_id", PHARMACY_A_ID);
+    assert.equal(dbErr, null, dbErr?.message);
+
+    const { error: rmErr } = await ownerA.storage.from(BUCKET).remove([photoPathA]);
+    assert.equal(rmErr, null, rmErr?.message);
+
+    const resAfter = await fetch(`${APP_URL}/api/pharmacist-photos/${phA.id}`);
+    assert.equal(resAfter.status, 404);
+  });
 } finally {
   if (uploadedPaths.length > 0) {
     await admin.storage.from(BUCKET).remove(uploadedPaths);

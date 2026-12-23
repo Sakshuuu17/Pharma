@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Star,
+  Trash2,
   Upload,
   UserCheck,
   UserX,
@@ -27,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   createPharmacistAction,
+  removePharmacistPhotoAction,
   setPharmacistActiveAction,
   setPrimaryPharmacistAction,
   updatePharmacistAction,
@@ -259,47 +261,158 @@ function PharmacistForm({
   );
 }
 
-function PhotoUploadInline({ pharmacistId }: { pharmacistId: string }) {
+function PhotoUploadInline({
+  pharmacistId,
+  canUpload,
+  hasPhoto,
+  onPhotoRemoved,
+}: {
+  pharmacistId: string;
+  canUpload: boolean;
+  hasPhoto: boolean;
+  onPhotoRemoved: (id: string) => void;
+}) {
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(
     uploadPharmacistPhotoAction,
     initialState
   );
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removeStatus, setRemoveStatus] = useState<
+    "idle" | "error" | "success"
+  >("idle");
+  const [removeMessage, setRemoveMessage] = useState<string | null>(null);
+  const [isRemoving, startRemoveTransition] = useTransition();
 
   useEffect(() => {
     if (state.status === "success" && state.savedAt) {
+      setRemoveStatus("idle");
+      setRemoveMessage(null);
+      setConfirmRemove(false);
       router.refresh();
     }
   }, [state.status, state.savedAt, router]);
 
+  function handleConfirmRemove() {
+    setRemoveStatus("idle");
+    setRemoveMessage(null);
+    startRemoveTransition(async () => {
+      const res = await removePharmacistPhotoAction(pharmacistId);
+      if (!res.ok) {
+        setRemoveStatus("error");
+        setRemoveMessage(res.error ?? "Unable to remove photograph.");
+        setConfirmRemove(false);
+        return;
+      }
+      setConfirmRemove(false);
+      setRemoveStatus("success");
+      setRemoveMessage("Photograph removed.");
+      onPhotoRemoved(pharmacistId);
+      router.refresh();
+    });
+  }
+
+  const busy = isPending || isRemoving;
+
   return (
-    <form action={formAction} className="mt-3 space-y-2 border-t border-line pt-3">
-      <input type="hidden" name="id" value={pharmacistId} />
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="file"
-          name="photo"
-          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-          required
-          disabled={isPending}
-          className="text-xs text-ink-secondary file:mr-2 file:rounded-sm file:border-0 file:bg-sage file:px-2 file:py-1 file:text-xs file:font-medium file:text-forest"
-        />
-        <Button type="submit" variant="outline" size="sm" disabled={isPending}>
-          {isPending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Upload className="h-3.5 w-3.5" />
-          )}
-          <span>Upload Photo</span>
-        </Button>
+    <div className="mt-3 space-y-2 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {canUpload ? (
+          <form action={formAction} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="id" value={pharmacistId} />
+            <input
+              type="file"
+              name="photo"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+              required
+              disabled={busy}
+              className="text-xs text-ink-secondary file:mr-2 file:rounded-sm file:border-0 file:bg-sage file:px-2 file:py-1 file:text-xs file:font-medium file:text-forest"
+            />
+            <Button type="submit" variant="outline" size="sm" disabled={busy}>
+              {isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              <span>Upload Photo</span>
+            </Button>
+          </form>
+        ) : (
+          <span className="text-xs text-ink-secondary">
+            Reactivate pharmacist to upload a new photograph.
+          </span>
+        )}
+
+        {hasPhoto && !confirmRemove ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setRemoveStatus("idle");
+              setRemoveMessage(null);
+              setConfirmRemove(true);
+            }}
+            className="text-status-danger-text hover:bg-status-danger-bg hover:text-status-danger-text"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Remove Photo</span>
+          </Button>
+        ) : null}
       </div>
+
+      {hasPhoto && confirmRemove ? (
+        <div
+          role="alertdialog"
+          aria-label="Confirm photograph removal"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-status-danger-border bg-status-danger-bg px-3 py-2"
+        >
+          <p className="text-xs text-status-danger-text">
+            Remove this pharmacist&apos;s photograph? This cannot be undone.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRemoving}
+              onClick={() => setConfirmRemove(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRemoving}
+              onClick={handleConfirmRemove}
+              className="border-status-danger-border bg-surface text-status-danger-text hover:bg-status-danger-bg"
+            >
+              {isRemoving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              <span>{isRemoving ? "Removing..." : "Confirm Remove"}</span>
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {state.status === "error" && state.message ? (
         <p className="text-xs text-status-danger-text">{state.message}</p>
       ) : null}
       {state.status === "success" && state.message ? (
         <p className="text-xs text-status-verified-text">{state.message}</p>
       ) : null}
-    </form>
+      {removeStatus === "error" && removeMessage ? (
+        <p className="text-xs text-status-danger-text">{removeMessage}</p>
+      ) : null}
+      {removeStatus === "success" && removeMessage ? (
+        <p className="text-xs text-status-verified-text">{removeMessage}</p>
+      ) : null}
+    </div>
   );
 }
 
@@ -316,7 +429,33 @@ export function PharmacistsClient({
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<PharmacistRow | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [removedPhotoIds, setRemovedPhotoIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [removedNoticeIds, setRemovedNoticeIds] = useState<Set<string>>(
+    () => new Set()
+  );
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    // Clear optimistic hide once refreshed server props confirm photo removal.
+    setRemovedPhotoIds((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set<string>();
+      for (const id of prev) {
+        const match = pharmacists.find((p) => p.id === id);
+        if (match && (match.photo_storage_path || match.photo_url)) {
+          next.add(id);
+        }
+      }
+      return next.size === prev.size ? prev : next;
+    });
+  }, [pharmacists]);
+
+  function handlePhotoRemoved(id: string) {
+    setRemovedPhotoIds((prev) => new Set(prev).add(id));
+    setRemovedNoticeIds((prev) => new Set(prev).add(id));
+  }
 
   const hasPrimary = pharmacists.some((p) => p.is_primary && p.is_active);
 
@@ -413,7 +552,7 @@ export function PharmacistsClient({
               <CardContent className="p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-4">
-                    {ph.photo_url ? (
+                    {ph.photo_url && !removedPhotoIds.has(ph.id) ? (
                       <img
                         src={ph.photo_url}
                         alt={ph.full_name}
@@ -504,8 +643,21 @@ export function PharmacistsClient({
                   ) : null}
                 </div>
 
-                {canEdit && ph.is_active ? (
-                  <PhotoUploadInline pharmacistId={ph.id} />
+                {canEdit &&
+                (ph.is_active ||
+                  Boolean(ph.photo_storage_path && !removedPhotoIds.has(ph.id))) ? (
+                  <PhotoUploadInline
+                    pharmacistId={ph.id}
+                    canUpload={ph.is_active}
+                    hasPhoto={Boolean(
+                      ph.photo_storage_path && !removedPhotoIds.has(ph.id)
+                    )}
+                    onPhotoRemoved={handlePhotoRemoved}
+                  />
+                ) : canEdit && removedNoticeIds.has(ph.id) ? (
+                  <p className="mt-3 border-t border-line pt-3 text-xs text-status-verified-text">
+                    Photograph removed.
+                  </p>
                 ) : null}
               </CardContent>
             </Card>
