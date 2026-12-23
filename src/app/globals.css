@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Brand & surface palette — PharmaSite by VinayakAI */
+  --color-background: #f7f8f5;
+  --color-surface: #ffffff;
+  --color-forest: #174b38;
+  --color-forest-hover: #123c2d;
+  --color-sage: #dce9df;
+  --color-sage-muted: #ebf2ec;
+  --color-ink: #252c28;
+  --color-ink-secondary: #737c75;
+  --color-line: #e4e8e3;
+  --color-line-strong: #cdd4cc;
+
+  /* Status colors (restrained, clinical) */
+  --color-status-verified-bg: #e4efe7;
+  --color-status-verified-text: #174b38;
+  --color-status-verified-border: #c5d9cb;
+
+  --color-status-pending-bg: #f6f2e8;
+  --color-status-pending-text: #6e5418;
+  --color-status-pending-border: #e5dcc3;
+
+  --color-status-danger-bg: #f7eceb;
+  --color-status-danger-text: #7d2e27;
+  --color-status-danger-border: #e3c8c5;
+
+  /* Typography */
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Moderately rounded / square editorial corners */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: var(--color-background);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-forest);
+  outline-offset: 2px;
+}
+
+@layer base {
+  body {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--color-ink);
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+}
