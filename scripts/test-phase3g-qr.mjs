@@ -34,6 +34,9 @@ function buildCanonicalStorefrontUrl(siteUrl, slug, options = {}) {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return { ok: false, error: "Protocol must be http or https." };
   }
+  if (isProduction && parsed.protocol !== "https:") {
+    return { ok: false, error: "NEXT_PUBLIC_SITE_URL must use https:// in production." };
+  }
   if (parsed.username || parsed.password) {
     return { ok: false, error: "Must not contain credentials." };
   }
@@ -57,7 +60,9 @@ const QR_OPTIONS = {
 };
 
 let passed = 0;
+let total = 0;
 async function test(name, fn) {
+  total += 1;
   await fn();
   passed += 1;
   console.log(`PASS [${passed}] ${name}`);
@@ -117,13 +122,45 @@ await test("Unexpected path, query, fragment, and credentials rejected", () => {
   );
 });
 
+await test("Development localhost HTTP and HTTPS accepted", () => {
+  assert.deepEqual(
+    buildCanonicalStorefrontUrl("http://localhost:3000", "arogya-medical-lucknow", {
+      isProduction: false,
+    }),
+    { ok: true, url: "http://localhost:3000/arogya-medical-lucknow" }
+  );
+  assert.deepEqual(
+    buildCanonicalStorefrontUrl("https://staging.example.com", "arogya-medical-lucknow", {
+      isProduction: false,
+    }),
+    { ok: true, url: "https://staging.example.com/arogya-medical-lucknow" }
+  );
+});
+
+await test("Production HTTP with public domain rejected", () => {
+  assert.equal(
+    buildCanonicalStorefrontUrl("http://pharmasite.example.com", "valid-slug", {
+      isProduction: true,
+    }).ok,
+    false
+  );
+});
+
 await test("Production localhost & loopback rejection", () => {
   assert.equal(
     buildCanonicalStorefrontUrl("http://localhost:3000", "valid-slug", { isProduction: true }).ok,
     false
   );
   assert.equal(
+    buildCanonicalStorefrontUrl("https://localhost:3000", "valid-slug", { isProduction: true }).ok,
+    false
+  );
+  assert.equal(
     buildCanonicalStorefrontUrl("http://127.0.0.1:3000", "valid-slug", { isProduction: true }).ok,
+    false
+  );
+  assert.equal(
+    buildCanonicalStorefrontUrl("https://store.local", "valid-slug", { isProduction: true }).ok,
     false
   );
 });
@@ -185,4 +222,4 @@ await test("Unpublished storefront flag cleanly identifies warning state", () =>
   assert.equal(!draftPharmacy.is_published, true);
 });
 
-console.log(`\nALL ${passed}/10 PHASE 3G QR & SHARING TESTS PASSED.`);
+console.log(`\nALL ${passed}/${total} PHASE 3G QR & SHARING TESTS PASSED.`);

@@ -116,6 +116,7 @@ export function MedicineDiscovery({
         </label>
         <select
           id="storefront-availability-filter"
+          aria-label="Filter by availability"
           value={availabilityFilter}
           onChange={(e) =>
             setAvailabilityFilter(
@@ -141,6 +142,7 @@ export function MedicineDiscovery({
             </label>
             <select
               id="storefront-category-filter"
+              aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="h-10 rounded-sm border border-line bg-surface px-3 text-xs text-ink focus:border-forest focus:outline-none"
@@ -162,6 +164,7 @@ export function MedicineDiscovery({
             </label>
             <select
               id="storefront-form-filter"
+              aria-label="Filter by dosage form"
               value={formFilter}
               onChange={(e) => setFormFilter(e.target.value)}
               className="h-10 rounded-sm border border-line bg-surface px-3 text-xs text-ink focus:border-forest focus:outline-none"

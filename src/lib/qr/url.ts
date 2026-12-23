@@ -60,6 +60,13 @@ export function buildCanonicalStorefrontUrl(
     };
   }
 
+  if (isProduction && parsedUrl.protocol !== "https:") {
+    return {
+      ok: false,
+      error: "NEXT_PUBLIC_SITE_URL must use https:// in production.",
+    };
+  }
+
   if (parsedUrl.username || parsedUrl.password) {
     return {
       ok: false,
