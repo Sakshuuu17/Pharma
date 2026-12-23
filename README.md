@@ -132,3 +132,19 @@ supabase db advisors --local
 - Public visitors have zero direct `SELECT` access to base tables; public pages read strictly from read-only public views (`public_pharmacy_profiles`, `public_pharmacists`, `public_medicines`, `public_stock_publications`).
 - Records explicitly distinguish **entered**, **verified**, and **published** states. Client roles cannot self-verify licences or alter `pharmacy_id` after insert.
 - Compliance documents live in the private `compliance-documents` bucket; public logos live in `public-branding`.
+- Pharmacist photographs live in the dedicated private `pharmacist-photos` bucket (`public = false`, 2 MB max, `image/jpeg`, `image/png`, `image/webp` only).
+
+---
+
+## Pharmacist Photo Storage & Delivery (Phase 3H)
+
+- **Bucket:** `pharmacist-photos` (`public = false`, max 2 MB, JPEG/PNG/WEBP only).
+- **Object path convention:** `<pharmacy_id>/<pharmacist_id>/<uuid>.<ext>` (enforced in both server actions and Storage RLS via `private.is_valid_pharmacist_photo_path`).
+- **Storage RLS (`supabase/migrations/20261223000009_pharmacist_photos_private_bucket.sql`):**
+  - Public `SELECT` (`anon`, `authenticated`): allowed **only** when `storage.objects.name` matches a row in `public.public_pharmacists` (active, published pharmacist in an active, published pharmacy). Zero `anon` privileges on schema `private` are required.
+  - Admin `SELECT` (`authenticated`): allowed for active admins of the matching pharmacy (for previewing draft/inactive photos via short-lived 5-minute signed URLs).
+  - `INSERT` / `UPDATE` / `DELETE` (`authenticated`): owners/managers of the matching active pharmacy only; write checks validate both pharmacy and pharmacist ownership.
+- **Controlled public delivery:** `GET /api/pharmacist-photos/[pharmacistId]` uses a strictly anonymous Supabase client (no session cookies, no service-role key), verifies eligibility via `public.public_pharmacists`, downloads from `pharmacist-photos`, and serves only JPEG/PNG/WEBP with `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`.
+- **Deactivation / unpublishing:** Retains the private photo object while immediately blocking public delivery and anonymous Storage reads. Reactivation/republication restores access.
+- **Backfill status:** Read-only cloud inventory of `qufzxfaaejjvalbzuvkf` confirmed `0` pharmacist records, `0` photo references, and `0` objects in `public-branding` — no backfill required.
+- **Orphan cleanup & rollback:** Failed old-object removals during replace/remove record a `PHARMACIST_PHOTO_CLEANUP_FAILED` audit event with `orphaned_path` for follow-up cleanup. Rollback is non-destructive: revert app commits while leaving the additive `pharmacist-photos` bucket intact.

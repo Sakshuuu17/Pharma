@@ -10,13 +10,64 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { pharmacistSchema } from "@/lib/validation/schemas";
 
-const BRANDING_BUCKET = "public-branding";
+const PHARMACIST_PHOTOS_BUCKET = "pharmacist-photos";
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2 MB
 const PHOTO_MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
 };
+
+const PHOTO_MIME_ALLOWED_EXTENSIONS: Record<string, Set<string>> = {
+  "image/jpeg": new Set(["jpg", "jpeg"]),
+  "image/png": new Set(["png"]),
+  "image/webp": new Set(["webp"]),
+};
+
+function detectImageMime(
+  buffer: Buffer
+): "image/jpeg" | "image/png" | "image/webp" | null {
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return "image/jpeg";
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+function hasMatchingPhotoExtension(fileName: string, mimeType: string): boolean {
+  const trimmed = fileName.trim();
+  const dotIndex = trimmed.lastIndexOf(".");
+  if (dotIndex <= 0 || dotIndex === trimmed.length - 1) {
+    return false;
+  }
+  const ext = trimmed.slice(dotIndex + 1).toLowerCase();
+  const allowed = PHOTO_MIME_ALLOWED_EXTENSIONS[mimeType];
+  return allowed ? allowed.has(ext) : false;
+}
 
 export interface PharmacistActionState {
   status: "idle" | "error" | "success";
@@ -414,11 +465,25 @@ export async function uploadPharmacistPhotoAction(
   }
 
   const previousPath = (current.photo_storage_path as string | null) ?? null;
-  const objectPath = `${pharmacyId}/pharmacists/${randomUUID()}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
+  const detectedMime = detectImageMime(buffer);
+  if (!detectedMime || detectedMime !== file.type) {
+    return {
+      status: "error",
+      message: "File content does not match a valid JPEG, PNG, or WEBP image.",
+    };
+  }
+  if (file.name && !hasMatchingPhotoExtension(file.name, detectedMime)) {
+    return {
+      status: "error",
+      message: "File extension does not match the image format.",
+    };
+  }
+
+  const objectPath = `${pharmacyId}/${idParsed.data}/${randomUUID()}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
-    .from(BRANDING_BUCKET)
+    .from(PHARMACIST_PHOTOS_BUCKET)
     .upload(objectPath, buffer, {
       contentType: file.type,
       upsert: false,
@@ -437,16 +502,29 @@ export async function uploadPharmacistPhotoAction(
     .single();
 
   if (dbError || !updated) {
-    await supabase.storage.from(BRANDING_BUCKET).remove([objectPath]);
+    await supabase.storage.from(PHARMACIST_PHOTOS_BUCKET).remove([objectPath]);
     return { status: "error", message: "Unable to save photograph reference." };
   }
 
   if (
     previousPath &&
-    previousPath.startsWith(`${pharmacyId}/pharmacists/`) &&
+    previousPath.startsWith(`${pharmacyId}/${idParsed.data}/`) &&
     previousPath !== objectPath
   ) {
-    await supabase.storage.from(BRANDING_BUCKET).remove([previousPath]);
+    const { error: cleanupError } = await supabase.storage
+      .from(PHARMACIST_PHOTOS_BUCKET)
+      .remove([previousPath]);
+
+    if (cleanupError) {
+      await supabase.from("audit_logs").insert({
+        pharmacy_id: pharmacyId,
+        actor_user_id: ctx.userId,
+        action: "PHARMACIST_PHOTO_CLEANUP_FAILED",
+        entity_type: "pharmacist",
+        entity_id: idParsed.data,
+        metadata: { orphaned_path: previousPath },
+      });
+    }
   }
 
   await supabase.from("audit_logs").insert({
@@ -466,4 +544,91 @@ export async function uploadPharmacistPhotoAction(
     message: "Photograph updated.",
     savedAt: updated.updated_at as string,
   };
+}
+
+export async function removePharmacistPhotoAction(
+  pharmacistId: string
+): Promise<{ ok: boolean; error?: string }> {
+  let ctx;
+  try {
+    ctx = await getAuthorizedAdminContext({ allowedRoles: ["owner", "manager"] });
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof AdminAuthorizationError
+          ? error.message
+          : "Authorization failed.",
+    };
+  }
+
+  const idParsed = z.string().uuid().safeParse(pharmacistId);
+  if (!idParsed.success) {
+    return { ok: false, error: "Invalid pharmacist identifier." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return { ok: false, error: "Storage connection is not configured." };
+  }
+
+  const pharmacyId = ctx.activeMembership.pharmacy_id;
+  const pharmacySlug = ctx.activeMembership.pharmacy.slug;
+
+  const { data: current } = await supabase
+    .from("pharmacists")
+    .select("photo_storage_path")
+    .eq("id", idParsed.data)
+    .eq("pharmacy_id", pharmacyId)
+    .single();
+
+  if (!current) {
+    return { ok: false, error: "Pharmacist not found." };
+  }
+
+  const previousPath = (current.photo_storage_path as string | null) ?? null;
+  if (!previousPath) {
+    return { ok: true };
+  }
+
+  const { error: dbError } = await supabase
+    .from("pharmacists")
+    .update({ photo_storage_path: null })
+    .eq("id", idParsed.data)
+    .eq("pharmacy_id", pharmacyId);
+
+  if (dbError) {
+    return { ok: false, error: "Unable to clear photograph reference." };
+  }
+
+  if (previousPath.startsWith(`${pharmacyId}/${idParsed.data}/`)) {
+    const { error: cleanupError } = await supabase.storage
+      .from(PHARMACIST_PHOTOS_BUCKET)
+      .remove([previousPath]);
+
+    if (cleanupError) {
+      await supabase.from("audit_logs").insert({
+        pharmacy_id: pharmacyId,
+        actor_user_id: ctx.userId,
+        action: "PHARMACIST_PHOTO_CLEANUP_FAILED",
+        entity_type: "pharmacist",
+        entity_id: idParsed.data,
+        metadata: { orphaned_path: previousPath },
+      });
+    }
+  }
+
+  await supabase.from("audit_logs").insert({
+    pharmacy_id: pharmacyId,
+    actor_user_id: ctx.userId,
+    action: "PHARMACIST_PHOTO_REMOVED",
+    entity_type: "pharmacist",
+    entity_id: idParsed.data,
+    metadata: {},
+  });
+
+  revalidatePath("/admin/pharmacists");
+  revalidatePath(`/${pharmacySlug}`);
+
+  return { ok: true };
 }

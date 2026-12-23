@@ -22,7 +22,7 @@ if (!SERVICE_KEY) {
 const FIXTURE_PASSWORD = "LocalDev#2026";
 const PHARMACY_A_ID = "a0000000-0000-0000-0000-000000000001";
 const PHARMACY_B_ID = "b0000000-0000-0000-0000-000000000002";
-const BRANDING_BUCKET = "public-branding";
+const BRANDING_BUCKET = "pharmacist-photos";
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_PHOTO_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -219,8 +219,8 @@ try {
   });
 
   // 9. Photograph upload accepts permitted image types (PNG)
-  await test("Photograph upload accepts permitted PNG to public-branding", async () => {
-    photoPathA = `${PHARMACY_A_ID}/pharmacists/${randomUUID()}.png`;
+  await test("Photograph upload accepts permitted PNG to pharmacist-photos", async () => {
+    photoPathA = `${PHARMACY_A_ID}/${ph1Id}/${randomUUID()}.png`;
     const { error } = await ownerA.storage
       .from(BRANDING_BUCKET)
       .upload(photoPathA, TINY_PNG, { contentType: "image/png" });
@@ -236,22 +236,22 @@ try {
 
   // 10. Invalid MIME types and oversized images rejected
   await test("Disallowed MIME type rejected and oversized check enforced", async () => {
-    const badPath = `${PHARMACY_A_ID}/pharmacists/${randomUUID()}.pdf`;
+    const badPath = `${PHARMACY_A_ID}/${ph1Id}/${randomUUID()}.pdf`;
     const { error } = await ownerA.storage
       .from(BRANDING_BUCKET)
       .upload(badPath, Buffer.from("pdf-data"), { contentType: "application/pdf" });
-    assert.ok(error, "Expected public-branding bucket to reject PDF");
+    assert.ok(error, "Expected pharmacist-photos bucket to reject PDF");
     assert.equal(ALLOWED_PHOTO_MIME.has("image/svg+xml"), false);
     assert.equal(MAX_PHOTO_BYTES + 1 > MAX_PHOTO_BYTES, true);
   });
 
   // 11. Cross-pharmacy photograph upload/replace blocked
   await test("Pharmacy A cannot upload/modify Pharmacy B's branding photos", async () => {
-    photoPathB = `${PHARMACY_B_ID}/pharmacists/${randomUUID()}.png`;
+    photoPathB = `${PHARMACY_B_ID}/${randomUUID()}/${randomUUID()}.png`;
     const { error } = await ownerA.storage
       .from(BRANDING_BUCKET)
       .upload(photoPathB, TINY_PNG, { contentType: "image/png" });
-    assert.ok(error, "Expected RLS to block cross-tenant branding upload");
+    assert.ok(error, "Expected RLS to block cross-tenant photo upload");
   });
 
   // 12 & 13. Deactivated pharmacists hidden & public view exposes only approved fields

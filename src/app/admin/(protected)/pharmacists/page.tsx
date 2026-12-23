@@ -32,31 +32,37 @@ export default async function AdminPharmacistsPage() {
     throw new Error("Unable to load pharmacists.");
   }
 
-  const rows: PharmacistRow[] = (data ?? []).map((row) => {
-    const photoPath = (row.photo_storage_path as string | null) ?? null;
-    const photoUrl = photoPath
-      ? supabase.storage.from("public-branding").getPublicUrl(photoPath).data
-          .publicUrl
-      : null;
+  const rows: PharmacistRow[] = await Promise.all(
+    (data ?? []).map(async (row) => {
+      const photoPath = (row.photo_storage_path as string | null) ?? null;
+      let photoUrl: string | null = null;
+      if (photoPath) {
+        // Short-lived (5 min) signed preview URL for authorized admins only.
+        const { data: signed } = await supabase.storage
+          .from("pharmacist-photos")
+          .createSignedUrl(photoPath, 300);
+        photoUrl = signed?.signedUrl ?? null;
+      }
 
-    return {
-      id: row.id as string,
-      full_name: row.full_name as string,
-      registration_number: row.registration_number as string,
-      qualification: (row.qualification as string | null) ?? null,
-      state_council: row.state_council as string,
-      registration_valid_until:
-        (row.registration_valid_until as string | null) ?? null,
-      role_title: (row.role_title as string | null) ?? null,
-      duty_hours: (row.duty_hours as string | null) ?? null,
-      is_primary: Boolean(row.is_primary),
-      is_active: Boolean(row.is_active),
-      photo_storage_path: photoPath,
-      photo_url: photoUrl,
-      verification_status: row.verification_status as string,
-      is_published: Boolean(row.is_published),
-    };
-  });
+      return {
+        id: row.id as string,
+        full_name: row.full_name as string,
+        registration_number: row.registration_number as string,
+        qualification: (row.qualification as string | null) ?? null,
+        state_council: row.state_council as string,
+        registration_valid_until:
+          (row.registration_valid_until as string | null) ?? null,
+        role_title: (row.role_title as string | null) ?? null,
+        duty_hours: (row.duty_hours as string | null) ?? null,
+        is_primary: Boolean(row.is_primary),
+        is_active: Boolean(row.is_active),
+        photo_storage_path: photoPath,
+        photo_url: photoUrl,
+        verification_status: row.verification_status as string,
+        is_published: Boolean(row.is_published),
+      };
+    })
+  );
 
   const canEdit =
     activeMembership.role === "owner" || activeMembership.role === "manager";

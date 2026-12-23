@@ -135,9 +135,7 @@ export default async function PublicPharmacyPage({
         duty_hours: (ph.duty_hours as string | null) ?? null,
         is_primary: Boolean(ph.is_primary),
         photo_url: ph.photo_storage_path
-          ? supabase.storage
-              .from("public-branding")
-              .getPublicUrl(ph.photo_storage_path as string).data.publicUrl
+          ? `/api/pharmacist-photos/${ph.id as string}`
           : null,
       }));
 
