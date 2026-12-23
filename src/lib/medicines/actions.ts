@@ -294,6 +294,82 @@ export async function setMedicineActiveAction(
   return { ok: true };
 }
 
+/**
+ * Toggles whether an active medicine is eligible to be included in weekly
+ * stock publications. Does NOT expose live quantities publicly.
+ * Strictly restricted to `owner` and `manager` roles.
+ */
+export async function setMedicinePublishedAction(
+  medicineId: string,
+  isPublished: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  let ctx;
+  try {
+    ctx = await getAuthorizedAdminContext({ allowedRoles: ["owner", "manager"] });
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof AdminAuthorizationError
+          ? error.message
+          : "Authorization failed.",
+    };
+  }
+
+  const idParsed = z.string().uuid().safeParse(medicineId);
+  if (!idParsed.success) {
+    return { ok: false, error: "Invalid medicine identifier." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return { ok: false, error: "Database connection is not configured." };
+  }
+
+  const pharmacyId = ctx.activeMembership.pharmacy_id;
+
+  const { data: med } = await supabase
+    .from("medicines")
+    .select("is_active")
+    .eq("id", idParsed.data)
+    .eq("pharmacy_id", pharmacyId)
+    .single();
+
+  if (!med) {
+    return { ok: false, error: "Medicine not found." };
+  }
+
+  if (isPublished && !med.is_active) {
+    return {
+      ok: false,
+      error: "Inactive medicines cannot be approved for public stock publication.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("medicines")
+    .update({ is_published: isPublished })
+    .eq("id", idParsed.data)
+    .eq("pharmacy_id", pharmacyId);
+
+  if (error) {
+    return { ok: false, error: "Unable to update publication eligibility." };
+  }
+
+  await supabase.from("audit_logs").insert({
+    pharmacy_id: pharmacyId,
+    actor_user_id: ctx.userId,
+    action: "MEDICINE_PUBLICATION_UPDATED",
+    entity_type: "medicine",
+    entity_id: idParsed.data,
+    metadata: { is_published: isPublished },
+  });
+
+  revalidatePath("/admin/medicines");
+  revalidatePath("/admin/stock-updates");
+  return { ok: true };
+}
+
 export async function createMedicineBatchAction(
   _prevState: MedicineActionState,
   formData: FormData

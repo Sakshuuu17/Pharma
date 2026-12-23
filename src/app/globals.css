@@ -68,3 +68,30 @@ body {
     font-weight: 600;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  aside,
+  header,
+  .print-hidden {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #qr-printable-placard {
+    border: 1px solid #e4e8e3 !important;
+    box-shadow: none !important;
+    margin: 24mm auto !important;
+    max-width: 140mm !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}

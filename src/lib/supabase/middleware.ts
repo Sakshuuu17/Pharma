@@ -9,11 +9,20 @@ const PUBLIC_ADMIN_PATHS = new Set([
 ]);
 
 function isAnyAdminPath(pathname: string): boolean {
-  return pathname === "/admin" || pathname.startsWith("/admin/");
+  return (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/super-admin" ||
+    pathname.startsWith("/super-admin/")
+  );
 }
 
 function isProtectedAdminPath(pathname: string): boolean {
-  return pathname.startsWith("/admin/") && !PUBLIC_ADMIN_PATHS.has(pathname);
+  return (
+    (pathname.startsWith("/admin/") && !PUBLIC_ADMIN_PATHS.has(pathname)) ||
+    pathname === "/super-admin" ||
+    pathname.startsWith("/super-admin/")
+  );
 }
 
 /**

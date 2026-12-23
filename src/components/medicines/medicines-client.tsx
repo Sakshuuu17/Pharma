@@ -28,6 +28,7 @@ import {
   createMedicineBatchAction,
   setBatchActiveAction,
   setMedicineActiveAction,
+  setMedicinePublishedAction,
   updateBatchQuantityAction,
   updateMedicineAction,
   type MedicineActionState,
@@ -563,6 +564,18 @@ export function MedicinesClient({
     });
   }
 
+  function handleTogglePublished(id: string, nextPublished: boolean) {
+    setActionError(null);
+    startTransition(async () => {
+      const res = await setMedicinePublishedAction(id, nextPublished);
+      if (!res.ok) {
+        setActionError(res.error ?? "Unable to update publication eligibility.");
+        return;
+      }
+      router.refresh();
+    });
+  }
+
   const activeCount = medicines.filter((m) => m.is_active).length;
   const lowStockCount = medicines.filter(
     (m) =>
@@ -703,7 +716,11 @@ export function MedicinesClient({
                         ) : lowStock ? (
                           <StatusBadge tone="pending">Low Stock</StatusBadge>
                         ) : null}
-                        <StatusBadge tone="entered">Private</StatusBadge>
+                        <StatusBadge
+                          tone={m.is_published ? "published" : "entered"}
+                        >
+                          {m.is_published ? "Snapshot Eligible" : "Private"}
+                        </StatusBadge>
                       </div>
                       <p className="text-xs text-ink-secondary">
                         {[m.generic_name, m.dosage_form, m.pack_size, m.manufacturer]
@@ -739,6 +756,19 @@ export function MedicinesClient({
 
                       {canManage ? (
                         <>
+                          {m.is_active ? (
+                            <Button
+                              type="button"
+                              variant={m.is_published ? "secondary" : "outline"}
+                              size="sm"
+                              disabled={isPending}
+                              onClick={() =>
+                                handleTogglePublished(m.id, !m.is_published)
+                              }
+                            >
+                              {m.is_published ? "Unapprove" : "Approve for Snapshot"}
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             variant="outline"

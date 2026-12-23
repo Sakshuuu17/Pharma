@@ -4,8 +4,8 @@
 
 Each participating pharmacy operates with isolated data, its own branding, a dedicated public disclosure URL (`/[pharmacySlug]`), and a private administration console (`/admin/*`) from a single codebase.
 
-> **Current Stage:** Phase 3D — Medicine Inventory & Batch Tracking Complete  
-> Weekly stock publication (Phase 3E) and QR generation remain scheduled for subsequent phases.
+> **Current Stage:** Phase 3E — Weekly Stock Publication Complete  
+> QR generation and Super Admin verification remain scheduled for subsequent phases.
 
 ---
 
@@ -99,8 +99,11 @@ npm run typecheck
 npm run lint
 npm run build
 
+# Live Phase 3E Weekly Stock Publication test suite
+node --env-file=.env.local scripts/test-phase3e-stock-publications.mjs
+
 # Live Phase 3D Medicine Inventory & Batch test suite
-node scripts/test-phase3d-inventory.mjs
+node --env-file=.env.local scripts/test-phase3d-inventory.mjs
 
 # Live Phase 3C Pharmacist Management test suite (14 scenarios)
 node scripts/test-phase3c-pharmacists.mjs
